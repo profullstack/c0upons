@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import Anthropic from '@anthropic-ai/sdk';
 import { getDb } from '@/lib/db';
 import { loadRootEnv } from '@/lib/root-env';
 import { postCouponsToBbs } from '@/lib/bbs-post';
+import { aiJson } from '@/lib/ai';
 import {
-  MODEL,
   handleInboundEmail,
   recentInbound,
   safeEqual,
@@ -14,7 +13,7 @@ import {
 } from '@/lib/inbound-email';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /**
  * coupons@profullstack.com, delivered by Forward Email.
@@ -45,38 +44,32 @@ function keyOk(req: NextRequest): boolean {
   return candidates.some((c) => c && safeEqual(c, secret));
 }
 
-let anthropic: Anthropic | null = null;
-let modelBlockedUntil = 0;
-
-function jsonModel(): JsonModel | null {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key || Date.now() < modelBlockedUntil) return null;
-  anthropic ??= new Anthropic({ apiKey: key, timeout: 60_000 });
-  const client = anthropic;
+/**
+ * The offer extractor's model: c0mpute first, the vendors as fallback
+ * (lib/ai.ts). A failure throws, and extractOffers falls back to the rules.
+ * The router parks a provider that is out of credit or busy, so a dead vendor
+ * key is not retried on every message.
+ */
+function jsonModel(): JsonModel {
   return async (prompt, schema) => {
-    try {
-      const res = await client.messages.create({
-        model: MODEL,
-        max_tokens: 2048,
-        output_config: { format: { type: 'json_schema', schema: schema as Record<string, unknown> } },
-        messages: [{ role: 'user', content: prompt }],
-      });
-      const text = res.content.find((b) => b.type === 'text');
-      if (!text || text.type !== 'text') throw new Error('model returned no text');
-      return JSON.parse(text.text);
-    } catch (err) {
-      // Usage cap, rate limit or a dead key: use the rules for an hour.
-      if (
-        err instanceof Anthropic.RateLimitError ||
-        err instanceof Anthropic.AuthenticationError ||
-        (err instanceof Anthropic.BadRequestError && /usage limits|credit/i.test(err.message))
-      ) {
-        modelBlockedUntil = Date.now() + 60 * 60_000;
-      }
-      throw err;
-    }
+    const { object, provider, model } = await aiJson({
+      feature: 'c0upons.inbound-email',
+      name: 'Offers',
+      user: prompt,
+      jsonSchema: schema as Record<string, unknown>,
+      maxTokens: 2048,
+    });
+    console.log(`inbound email: model answered provider=${provider} model=${model}`);
+    return object;
   };
 }
+
+/**
+ * How long Forward Email is kept waiting. A peer node can take minutes; past
+ * this the message is acknowledged and finishes in the background (this is a
+ * long-lived server on dev2), and its outcome lands in the inbound log.
+ */
+const ANSWER_WITHIN_MS = 20_000;
 
 export async function POST(req: NextRequest) {
   const raw = await req.text();
@@ -93,7 +86,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'body is not JSON' }, { status: 400 });
   }
 
-  try {
+  const work = (async () => {
     const result = await handleInboundEmail(getDb(), mail, { model: jsonModel() });
     console.log(
       `inbound email: ${result.outcome} from=${mail.from?.value?.[0]?.address ?? '?'} posted=${result.posted.length}`,
@@ -108,10 +101,26 @@ export async function POST(req: NextRequest) {
         })
         .catch((err) => console.error('bbs post failed:', err));
     }
-    return NextResponse.json(result);
+    return result;
+  })();
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<'slow'>((resolve) => {
+    timer = setTimeout(() => resolve('slow'), ANSWER_WITHIN_MS);
+  });
+  try {
+    const first = await Promise.race([work, slow]);
+    if (first === 'slow') {
+      // Still with the model: acknowledge now, finish in the background.
+      work.catch((err) => console.error('inbound email failed (background):', err));
+      return NextResponse.json({ accepted: true, processing: true }, { status: 202 });
+    }
+    return NextResponse.json(first);
   } catch (err) {
     console.error('inbound email failed:', err);
     return NextResponse.json({ error: 'failed to process message' }, { status: 500 });
+  } finally {
+    clearTimeout(timer);
   }
 }
 

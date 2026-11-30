@@ -154,7 +154,7 @@ export default function SubmitPage() {
               disabled={scraping}
               className="shrink-0 bg-gray-900 hover:bg-gray-700 disabled:opacity-50 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
             >
-              {scraping ? 'Reading…' : 'Fetch details'}
+              {scraping ? 'Reading… (can take a minute)' : 'Fetch details'}
             </button>
           </div>
           <p className="text-xs text-gray-400">

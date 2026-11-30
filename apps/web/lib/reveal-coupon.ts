@@ -4,16 +4,19 @@ import Anthropic from '@anthropic-ai/sdk';
 import { ObscuraMcpClient } from './obscura-mcp.ts';
 import { revealCode, withBrowserLock } from './reveal-code.ts';
 import { revealCodeHeuristic } from './reveal-heuristic.ts';
+import { getAi, ProviderError, AllProvidersFailedError } from './ai.ts';
 import type { SqlDb } from './nichedb-sync.ts';
 
 /**
  * Reveal a coupon's code and remember the answer: the one procedure behind
  * the coupon page's button, the sweep the schedule runs, and the CLI.
  *
- * The browser is required; the model is optional. When a key exists and is
- * not being refused, the model-driven shopper (reveal-code.ts) reads the
- * page; otherwise, or after a refusal, the scripted walk (reveal-heuristic.ts)
- * does. Either way the row records when it was last read, so a page with no
+ * The browser is required; the model is optional. The model-driven shopper
+ * (reveal-code.ts) is a tool-calling loop, which the c0mpute peer network
+ * cannot run, so it stays on Anthropic. It goes through the shared
+ * @profullstack/ai-providers router (only: anthropic), so a refused or busy
+ * key is parked fleet-wide in this process. When there is no key, or it is
+ * refused or parked, the scripted walk (reveal-heuristic.ts) reads the page. Either way the row records when it was last read, so a page with no
  * code is not read again for a day by the page and a week by the sweep.
  *
  * This file has no framework imports so the sweep can be exercised under
@@ -43,13 +46,11 @@ export function revealDeps(env: NodeJS.ProcessEnv = process.env): RevealDeps | n
 }
 
 /*
- * When the model says no (the org's monthly usage cap, or a rate limit),
- * remember it for an hour so the next reveal goes straight to the walk
- * instead of opening a browser to be refused again.
+ * When the model says no (the org's monthly usage cap, a dead key, or a rate
+ * limit), the router parks Anthropic (an hour for billing, backing off for a
+ * rate limit) so the next reveal goes straight to the walk instead of opening
+ * a browser to be refused again.
  */
-let modelBlockedUntil = 0;
-const MODEL_BACKOFF_MS = 60 * 60_000;
-
 export function modelRefused(err: unknown): boolean {
   if (err instanceof Anthropic.RateLimitError) return true;
   if (err instanceof Anthropic.BadRequestError && /usage limits/i.test(err.message)) return true;
@@ -91,14 +92,29 @@ export interface RevealOutcome {
 export async function revealForCoupon(db: SqlDb, coupon: CouponToReveal, d: RevealDeps): Promise<RevealOutcome> {
   const result = await withBrowserLock(async () => {
     const input = { url: coupon.url, title: coupon.title, store: coupon.store_name };
-    if (d.anthropic && Date.now() >= modelBlockedUntil) {
+    const anthropic = d.anthropic;
+    if (anthropic) {
       try {
-        const r = await revealCode(input, { mcp: d.mcp, anthropic: d.anthropic });
-        return { ...r, engine: 'model' as const };
+        const { value } = await getAi().run(
+          async () => {
+            try {
+              return await revealCode(input, { mcp: d.mcp, anthropic });
+            } catch (err) {
+              // Refusals park the provider; anything else is the page's fault.
+              if (modelRefused(err)) {
+                throw new ProviderError('anthropic', (err as Error).message, { status: 402, kind: 'billing' });
+              }
+              throw Object.assign(new ProviderError('anthropic', (err as Error)?.message ?? String(err), { kind: 'output' }), { cause: err });
+            }
+          },
+          { feature: 'c0upons.reveal', only: ['anthropic'] },
+        );
+        return { ...value, engine: 'model' as const };
       } catch (err) {
-        if (!modelRefused(err)) throw err;
-        modelBlockedUntil = Date.now() + MODEL_BACKOFF_MS;
-        console.error('model refused, reveal falls back to the heuristic for an hour:', (err as Error).message);
+        if (!(err instanceof AllProvidersFailedError)) throw err;
+        const hard = err.attempts.find((a) => a.error.kind !== 'billing' && a.error.kind !== 'capacity');
+        if (hard) throw (hard.error as { cause?: unknown }).cause ?? hard.error;
+        console.error('model refused or parked, reveal falls back to the heuristic:', err.message);
       }
     }
     const r = await revealCodeHeuristic(coupon.url, d.mcp);
