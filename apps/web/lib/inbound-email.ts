@@ -320,10 +320,12 @@ export const OFFER_SCHEMA = {
   },
 } as const;
 
+// Sized for the c0mpute peer network's small models (lib/ai.ts): a long
+// newsletter overflows their context and truncates the JSON answer.
 function promptFor(mail: InboundMail, text: string, links: MailLink[]): string {
   const linkList = links
-    .slice(0, 40)
-    .map((l) => `- ${l.label ? `[${l.label.slice(0, 80)}] ` : ''}${l.href.slice(0, 300)}`)
+    .slice(0, 25)
+    .map((l) => `- ${l.label ? `[${l.label.slice(0, 60)}] ` : ''}${l.href.slice(0, 200)}`)
     .join('\n');
   return [
     'This email arrived at a coupon-collecting inbox subscribed to store and coupon-site newsletters.',
@@ -344,7 +346,7 @@ function promptFor(mail: InboundMail, text: string, links: MailLink[]): string {
     `Date: ${mail.date ?? ''}`,
     `Subject: ${mail.subject ?? ''}`,
     '',
-    text.slice(0, 12_000),
+    text.slice(0, 6_000),
     '',
     'Links:',
     linkList,

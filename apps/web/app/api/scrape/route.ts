@@ -33,7 +33,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(listing);
   } catch (err) {
     console.error('scrape failed:', err);
-    const message = err instanceof Error ? err.message : 'Failed to scrape URL';
+    // Provider errors are for the log, not the page: they name vendors and keys.
+    const message =
+      err instanceof Error && /^Failed to fetch URL/.test(err.message)
+        ? err.message
+        : 'Could not read that page right now. You can fill the details in manually.';
     return NextResponse.json({ error: message }, { status: 502 });
   }
 }
