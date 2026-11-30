@@ -112,3 +112,33 @@ test('a single reveal never overwrites a code that arrived meanwhile', async () 
   const [after] = await db.sql`SELECT code FROM coupons WHERE id = ${row.id}`;
   assert.equal(after.code, 'SUBMITTED', 'the UPDATE is guarded by code IS NULL');
 });
+
+test('a refused model key falls back to the scripted walk through the shared router', async () => {
+  // The ESM build: the CJS one has its own error classes, which instanceof would miss.
+  const Anthropic = (await import(require.resolve('@anthropic-ai/sdk').replace(/index\.js$/, 'index.mjs'))).default;
+  process.env.ANTHROPIC_API_KEY ||= 'sk-test-refused';
+  const page = fakeMcp('https://deal.test/refused');
+  // Same Obscura, plus a tools/list so the model path gets as far as the model.
+  const withList = async (u, init) => {
+    const body = JSON.parse(init.body);
+    if (body.method === 'tools/list') {
+      const tools = [{ name: 'browser_navigate', description: 'go', inputSchema: { type: 'object', properties: { url: { type: 'string' } } } }];
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { tools } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return page.fetchImpl(u, init);
+  };
+  let asked = 0;
+  const refusing = {
+    beta: { messages: { toolRunner() { asked++; throw new Anthropic.AuthenticationError(401, {}, 'invalid x-api-key', new Headers()); } } },
+  };
+  const d = { mcp: new ObscuraMcpClient('http://obscura.test/mcp', { fetch: withList }), anthropic: refusing };
+  await db.sql`INSERT INTO coupons (store_id, title, url, votes) VALUES (1, 'refused', 'https://deal.test/refused', 1)`;
+  const [row] = await db.sql`SELECT id FROM coupons WHERE url = 'https://deal.test/refused'`;
+  const out = await revealForCoupon(db, { id: Number(row.id), url: 'https://deal.test/refused', title: 'refused' }, d);
+  assert.equal(out.engine, 'heuristic');
+  assert.equal(out.code, 'HIDDEN77');
+  assert.equal(asked, 1);
+  // Parked: the next reveal does not ask the model again.
+  await revealForCoupon(db, { id: Number(row.id), url: 'https://deal.test/refused', title: 'refused' }, d);
+  assert.equal(asked, 1, 'a refused key is parked, not asked again');
+});

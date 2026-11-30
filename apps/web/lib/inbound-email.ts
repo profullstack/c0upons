@@ -51,7 +51,6 @@ import { displayName, formatDiscount, upsertStore, upsertCoupon, ensureSyncSchem
 import { extractCode, isPlausibleCode, parseDiscount, slugify } from './reddit-sync.ts';
 
 export const SOURCE = 'email';
-export const MODEL = 'claude-haiku-4-5';
 export const ADDRESS = 'coupons@profullstack.com';
 const USER_AGENT =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36';

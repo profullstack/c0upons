@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { scrapeListing } from '@/lib/scrape';
 
-// Scraping fetches an external page and calls Claude — give it room.
-export const maxDuration = 60;
+// Scraping fetches an external page and asks a model (c0mpute first, which
+// can take minutes) for the listing. dev2 runs a long-lived server behind
+// Caddy, which sets no response timeout.
+export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
   let url: string;

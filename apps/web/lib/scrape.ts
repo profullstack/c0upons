@@ -1,6 +1,6 @@
 import 'server-only';
-import Anthropic from '@anthropic-ai/sdk';
 import { loadRootEnv } from './root-env';
+import { aiJson } from './ai';
 
 export interface ScrapedListing {
   title: string | null;
@@ -11,9 +11,7 @@ export interface ScrapedListing {
   category: string | null;
 }
 
-const MODEL = 'claude-opus-4-8';
-
-// JSON Schema the model is constrained to. Every field is nullable so the model
+// JSON Schema shown to the model. Every field is nullable so the model
 // can leave anything it can't determine as null instead of hallucinating.
 const SCHEMA = {
   type: 'object',
@@ -47,18 +45,6 @@ const SCHEMA = {
   additionalProperties: false,
 } as const;
 
-let client: Anthropic | null = null;
-
-function getClient(): Anthropic {
-  if (!client) {
-    loadRootEnv();
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set');
-    client = new Anthropic({ apiKey });
-  }
-  return client;
-}
-
 /** Fetch a page and reduce it to a compact, model-friendly text blob. */
 async function fetchPageText(url: string): Promise<string> {
   const res = await fetch(url, {
@@ -87,32 +73,35 @@ async function fetchPageText(url: string): Promise<string> {
 }
 
 /**
- * Scrape product/deal metadata from a listing URL using Claude.
- * Throws on fetch or API failure so callers can surface a useful error.
+ * Scrape product/deal metadata from a listing URL: c0mpute first, the
+ * vendors as fallback (lib/ai.ts). Throws on fetch or model failure so
+ * callers can surface a useful error.
  */
 export async function scrapeListing(url: string): Promise<ScrapedListing> {
+  loadRootEnv();
   const pageText = await fetchPageText(url);
 
-  const response = await getClient().messages.create({
-    model: MODEL,
-    max_tokens: 1024,
-    output_config: { format: { type: 'json_schema', schema: SCHEMA } },
-    messages: [
-      {
-        role: 'user',
-        content:
-          `Extract structured coupon-listing metadata from this web page. ` +
-          `The page is at the URL: ${url}\n\n` +
-          `Use Open Graph / meta tags and the page title when available. ` +
-          `For store_website, return only the scheme and host of the page URL. ` +
-          `Make image_url an absolute URL. Leave any field null if you cannot determine it.\n\n` +
-          `PAGE CONTENT:\n${pageText}`,
-      },
-    ],
+  const { object } = await aiJson<Partial<ScrapedListing>>({
+    feature: 'c0upons.scrape',
+    name: 'ScrapedListing',
+    jsonSchema: SCHEMA as unknown as Record<string, unknown>,
+    maxTokens: 1024,
+    user:
+      `Extract structured coupon-listing metadata from this web page. ` +
+      `The page is at the URL: ${url}\n\n` +
+      `Use Open Graph / meta tags and the page title when available. ` +
+      `For store_website, return only the scheme and host of the page URL. ` +
+      `Make image_url an absolute URL. Leave any field null if you cannot determine it.\n\n` +
+      `PAGE CONTENT:\n${pageText}`,
   });
 
-  const text = response.content.find((b) => b.type === 'text');
-  if (!text || text.type !== 'text') throw new Error('No content returned from model');
-
-  return JSON.parse(text.text) as ScrapedListing;
+  const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  return {
+    title: str(object?.title),
+    description: str(object?.description),
+    store_name: str(object?.store_name),
+    store_website: str(object?.store_website),
+    image_url: str(object?.image_url),
+    category: str(object?.category),
+  };
 }
