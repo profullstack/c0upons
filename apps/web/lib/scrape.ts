@@ -45,6 +45,9 @@ const SCHEMA = {
   additionalProperties: false,
 } as const;
 
+/** Characters of page text the model sees. */
+const PAGE_CHARS = 6000;
+
 /** Fetch a page and reduce it to a compact, model-friendly text blob. */
 async function fetchPageText(url: string): Promise<string> {
   const res = await fetch(url, {
@@ -59,8 +62,10 @@ async function fetchPageText(url: string): Promise<string> {
   if (!res.ok) throw new Error(`Failed to fetch URL (HTTP ${res.status})`);
 
   const html = await res.text();
-  // Pull the <head> (meta/og tags live here) intact, then a stripped body.
+  // Only the <title> and <meta> tags from <head> (og:*, description): the
+  // stylesheet and script links there are noise. Then a stripped body.
   const head = html.match(/<head[\s\S]*?<\/head>/i)?.[0] ?? '';
+  const metas = (head.match(/<title[^>]*>[^<]*<\/title>|<meta[^>]*>/gi) ?? []).join('\n');
   const cleaned = html
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
@@ -68,8 +73,9 @@ async function fetchPageText(url: string): Promise<string> {
     .replace(/\s+/g, ' ')
     .trim();
 
-  // Head holds the structured signals; body text is a fallback for description.
-  return `${head}\n\n${cleaned}`.slice(0, 16000);
+  // Kept short: the peer network's small models have a small context, and a
+  // long page truncates their answer mid-JSON. Meta tags carry the signal.
+  return `${metas}\n\n${cleaned}`.slice(0, PAGE_CHARS);
 }
 
 /**
@@ -85,7 +91,7 @@ export async function scrapeListing(url: string): Promise<ScrapedListing> {
     feature: 'c0upons.scrape',
     name: 'ScrapedListing',
     jsonSchema: SCHEMA as unknown as Record<string, unknown>,
-    maxTokens: 1024,
+    maxTokens: 1500,
     user:
       `Extract structured coupon-listing metadata from this web page. ` +
       `The page is at the URL: ${url}\n\n` +
