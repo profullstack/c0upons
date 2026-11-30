@@ -3,7 +3,9 @@ import { createSession, COOKIE } from '@/lib/auth';
 import { rememberMember } from '@/lib/members';
 import { COINPAY_UA } from '@/lib/coinpay-ua';
 
-const CLIENT_ID = process.env.COINPAY_API_KEY!;
+// The OAuth client id is NOT the merchant API key: the API key rotates, and the
+// client registered under the old key stopped matching (2026-11-30 outage).
+const CLIENT_ID = (process.env.COINPAY_CLIENT_ID || process.env.COINPAY_API_KEY)!;
 const CLIENT_SECRET = process.env.COINPAY_CLIENT_SECRET!;
 const BASE = 'https://coinpayportal.com';
 const APP_URL = process.env.NEXT_PUBLIC_BASE_URL!;
