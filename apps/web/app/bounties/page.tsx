@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getDb } from '@/lib/db';
-import { getSessionDid } from '@/lib/auth';
+import { getSessionAccountKey } from '@/lib/auth';
 
 export const metadata: Metadata = {
   title: 'Coupon Bounties',
@@ -65,7 +65,7 @@ const FAQ = [
 ];
 
 export default async function BountiesPage() {
-  const [bounties, did] = await Promise.all([getBounties(), getSessionDid()]);
+  const [bounties, did] = await Promise.all([getBounties(), getSessionAccountKey()]);
   const storeName = (b: Bounty) => b.store_name_resolved ?? b.store_name ?? 'Any store';
 
   return (

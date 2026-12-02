@@ -113,3 +113,11 @@ CREATE TABLE IF NOT EXISTS inbound_emails (
   engine      TEXT,
   detail      TEXT
 );
+
+CREATE TABLE IF NOT EXISTS coinpay_identities (
+  sub         TEXT PRIMARY KEY,
+  did         TEXT,
+  account_key TEXT NOT NULL UNIQUE,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);

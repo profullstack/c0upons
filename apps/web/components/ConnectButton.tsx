@@ -9,7 +9,7 @@ export default function ConnectButton() {
   useEffect(() => {
     fetch('/api/auth/me')
       .then((r) => r.json())
-      .then((d) => setDid(d.did))
+      .then((d) => setDid(d.account ?? null))
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);

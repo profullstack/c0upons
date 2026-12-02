@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createCoinPayClient } from '@profullstack/stack/coinpay';
 import { getDb } from '@/lib/db';
 import { dbErrorResponse } from '@/lib/api-error';
-import { getSessionDid } from '@/lib/auth';
+import { getSessionAccountKey } from '@/lib/auth';
 import { generatePublicId } from '@/lib/id';
 import { memberByDid } from '@/lib/members';
 
@@ -31,7 +31,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const did = await getSessionDid();
+  const did = await getSessionAccountKey();
   if (!did) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
   const { title, description, url, reward_usd, store_id, store_name, email: bodyEmail } = await req.json();

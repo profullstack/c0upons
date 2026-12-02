@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { dbErrorResponse } from '@/lib/api-error';
-import { getSessionDid } from '@/lib/auth';
+import { getSessionAccountKey } from '@/lib/auth';
 import type { DiscountType } from '@/lib/types';
 
 export async function GET(req: NextRequest) {
@@ -77,7 +77,7 @@ async function resolveStoreId(
 }
 
 export async function POST(req: NextRequest) {
-  const did = await getSessionDid();
+  const did = await getSessionAccountKey();
   if (!did) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
   try {

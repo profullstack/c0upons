@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
-import { getSessionDid } from '@/lib/auth';
+import { getSessionAccount } from '@/lib/auth';
 import { COINPAY_UA } from '@/lib/coinpay-ua';
 
 const COINPAY_BASE = 'https://coinpayportal.com';
@@ -8,8 +8,10 @@ const API_KEY = process.env.COINPAY_API_KEY!;
 const MERCHANT_ID = process.env.COINPAY_MERCHANT_ID!;
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const did = await getSessionDid();
-  if (!did) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  const account = await getSessionAccount();
+  if (!account) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  // The key the member's rows are stored under; the payout below needs their DID.
+  const did = account.accountKey;
 
   const { id } = await params;
   const { coupon_id } = await req.json();
@@ -80,7 +82,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   let payoutOk = false;
   try {
     // Get claimer's wallet address from DID reputation endpoint
-    const didRes = await fetch(`${COINPAY_BASE}/api/reputation/agent/${encodeURIComponent(did)}/reputation`, {
+    const payoutDid = account.did ?? did;
+    const didRes = await fetch(`${COINPAY_BASE}/api/reputation/agent/${encodeURIComponent(payoutDid)}/reputation`, {
       headers: { Authorization: `Bearer ${API_KEY}`, 'user-agent': COINPAY_UA },
     });
 
