@@ -1,5 +1,5 @@
 import { createBridgeHost, type BridgeHost } from '@profullstack/bridges';
-import { COOKIE, parseSession } from '@/lib/auth';
+import { COOKIE, accountForSession } from '@/lib/auth';
 import { memberByDid } from '@/lib/members';
 
 /**
@@ -8,7 +8,7 @@ import { memberByDid } from '@/lib/members';
  * already signed in here.
  *
  *   GET  /api/v1/bridge/authorize   OAuth 2.1 authorization (code + PKCE S256)
- *   POST /api/v1/bridge/token       code -> the member's DID and name
+ *   POST /api/v1/bridge/token       code -> the member's account key and name
  *
  * The client secret lives in the vault (BRIDGE_TSBB_SECRET); without it the
  * bridge answers 404 and the forum keeps its own sign-in only.
@@ -40,11 +40,14 @@ function bridge(): BridgeHost | null {
         },
         async getUser(request) {
           const cookie = readCookie(request, COOKIE);
-          const did = cookie ? await parseSession(cookie) : null;
-          if (!did) return null;
-          const member = await memberByDid(did).catch(() => null);
+          // The forum knows members by their c0upons account key (the old DID
+          // for members from before the switch to the CoinPay sub), so a member
+          // keeps the same forum account.
+          const account = await accountForSession(cookie);
+          if (!account) return null;
+          const member = await memberByDid(account.accountKey).catch(() => null);
           // CoinPay does not verify emails, so none is passed as verified.
-          return { sub: did, name: member?.name ?? undefined };
+          return { sub: account.accountKey, name: member?.name ?? undefined };
         },
         // Sign in with CoinPay, then come straight back to this authorize request.
         loginUrl(returnTo) {

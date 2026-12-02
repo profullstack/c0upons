@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionDid } from '@/lib/auth';
+import { getSessionAccountKey } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { dbErrorResponse } from '@/lib/api-error';
 
 export async function POST(req: NextRequest) {
-  const did = await getSessionDid();
+  const did = await getSessionAccountKey();
   if (!did) {
     return NextResponse.json({ error: 'auth_required' }, { status: 401 });
   }

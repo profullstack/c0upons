@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getDb } from '@/lib/db';
-import { getSessionDid } from '@/lib/auth';
+import { getSessionAccountKey } from '@/lib/auth';
 import BountyClaim from './BountyClaim';
 
 interface Bounty {
@@ -64,7 +64,7 @@ const COINPAY_BASE = 'https://coinpayportal.com';
 
 export default async function BountyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [bounty, did] = await Promise.all([getBounty(id), getSessionDid()]);
+  const [bounty, did] = await Promise.all([getBounty(id), getSessionAccountKey()]);
   if (!bounty) notFound();
 
   const status = STATUS_LABELS[bounty.status] ?? { label: bounty.status, color: 'bg-gray-100 text-gray-600 border-gray-200' };

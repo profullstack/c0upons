@@ -195,6 +195,20 @@ if (needIds.length) console.log(`  bounties: backfilled ${needIds.length} public
 await db.sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_bounties_public_id ON bounties(public_id)`;
 console.log('  bounties');
 
+// Sign in with CoinPay binds by sub: one row per sub, with the key its data is
+// stored under (lib/coinpay-identity.ts creates it too, since deploys do not
+// run this script).
+await db.sql`
+  CREATE TABLE IF NOT EXISTS coinpay_identities (
+    sub         TEXT PRIMARY KEY,
+    did         TEXT,
+    account_key TEXT NOT NULL UNIQUE,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+  )
+`;
+console.log('  coinpay_identities');
+
 // Where runs remember where they got to: the nichedb sync keeps its cursor and
 // its last run time here, keyed 'nichedb:deals:*'.
 await db.sql`

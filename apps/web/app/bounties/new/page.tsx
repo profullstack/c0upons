@@ -25,7 +25,7 @@ export default function NewBountyPage() {
   });
 
   useEffect(() => {
-    fetch('/api/auth/me').then(r => r.json()).then(d => { setDid(d.did ?? null); setEmailOnFile(d.email ?? null); }).catch(() => {});
+    fetch('/api/auth/me').then(r => r.json()).then(d => { setDid(d.account ?? null); setEmailOnFile(d.email ?? null); }).catch(() => {});
     fetch('/api/stores').then(r => r.json()).then(d => setStores(Array.isArray(d) ? d : [])).catch(() => {});
   }, []);
 

@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
-import { COOKIE, parseSession } from '@/lib/auth';
+import { COOKIE, accountForSession } from '@/lib/auth';
 import CopyToken from './CopyToken';
 
 export const metadata: Metadata = {
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default async function CliAuthPage() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value ?? null;
-  const did = token ? await parseSession(token) : null;
+  const did = (await accountForSession(token))?.accountKey ?? null;
 
   return (
     <div className="max-w-lg mx-auto py-12">
