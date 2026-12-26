@@ -1,21 +1,22 @@
 // One place c0upons asks a model for text or JSON.
 //
-// @profullstack/ai-providers sends every call to the c0mpute peer network
-// first and falls back to OpenAI / Anthropic (alternating) only when their
-// keys are set. The shared Anthropic key is dead and the vendors are not being
-// topped up, so c0mpute is the provider that normally answers. Peer nodes are
+// @profullstack/ai-providers sends every call to the c0mpute peer network, and
+// this router has
+// no paid vendor behind it, whatever keys are set. Peer nodes are
 // slower than a vendor (tens of seconds to minutes); callers that a person or
 // a webhook sender waits on must budget for that.
 //
 // Env: C0MPUTE_API_KEY (account key), C0MPUTE_TIMEOUT_MS, C0MPUTE_MODELS,
-// C0MPUTE_DISABLED=1, OPENAI_API_KEY, ANTHROPIC_API_KEY.
+// C0MPUTE_DISABLED=1.
 //
 // No framework imports, so the Node tests can load it with type stripping.
-import { generateObject, getAi, ProviderError, AllProvidersFailedError } from '@profullstack/ai-providers';
+import { createAiProviders, type AiRouter } from '@profullstack/ai-providers';
 
-export { getAi, ProviderError, AllProvidersFailedError };
+// Made on first use, so the env a test or a deploy sets is the one it reads.
+let router: AiRouter | undefined;
+const c0mpute = () => (router ??= createAiProviders({ paidFallback: false }));
 
-/** JSON matching `jsonSchema`, from whichever provider answers first. */
+/** JSON matching `jsonSchema`, from c0mpute. */
 export async function aiJson<T = unknown>(opts: {
   user: string;
   jsonSchema: Record<string, unknown>;
@@ -25,7 +26,7 @@ export async function aiJson<T = unknown>(opts: {
   timeoutMs?: number;
   feature: string;
 }): Promise<{ object: T; provider: string; model: string }> {
-  const r = await generateObject<T>({
+  const r = await c0mpute().generateObject<T>({
     ...(opts.system ? { system: opts.system } : {}),
     user: opts.user,
     jsonSchema: opts.jsonSchema,

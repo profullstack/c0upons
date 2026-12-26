@@ -1,12 +1,11 @@
-// The code reveal drives a browser through an MCP server and hands the
-// answer to a small model; the parts that can be checked without either are
-// the wire client, the code filter, and the lock that keeps two reveals off
+// The code reveal drives a browser through an MCP server and reads
+// the page; the parts that can be checked without one are the wire client, the code filter, and the lock that keeps two reveals off
 // the same page. Node 22+ strips the TypeScript itself.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const { ObscuraMcpClient, parseSseJson } = await import('../apps/web/lib/obscura-mcp.ts');
-const { isPlausibleCode, withBrowserLock, BROWSER_TOOLS } = await import(
+const { isPlausibleCode, withBrowserLock } = await import(
   '../apps/web/lib/reveal-code.ts'
 );
 
@@ -85,11 +84,3 @@ test('reveals queue on the one browser page, and a failure does not jam the queu
   assert.deepEqual(order, ['a-start', 'a-end', 'b']);
 });
 
-test('the shopper gets the browsing tools and none of the storage or PDF ones', () => {
-  assert.ok(BROWSER_TOOLS.includes('browser_click'));
-  assert.ok(BROWSER_TOOLS.includes('browser_press_key'));
-  assert.ok(BROWSER_TOOLS.includes('browser_tab_switch'));
-  for (const risky of ['browser_fill', 'browser_fill_form', 'browser_evaluate', 'browser_set_cookie', 'browser_pdf']) {
-    assert.ok(!BROWSER_TOOLS.includes(risky), risky);
-  }
-});

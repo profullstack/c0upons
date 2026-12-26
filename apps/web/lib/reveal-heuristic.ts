@@ -4,10 +4,7 @@ import type { ObscuraMcpClient } from './obscura-mcp';
  * Reveal a coupon code with no model at all: the clicks a shopper makes,
  * scripted.
  *
- * The model-driven shopper in reveal-code.ts is the better reader, but it
- * needs a model with quota, and the fleet's keys spend theirs in the first
- * days of every month. A coupon page cannot wait for October. So this is the
- * same walk with the judgement replaced by patterns: dismiss whatever covers
+ * The judgement is patterns: dismiss whatever covers
  * the page, click the controls that deal sites use to hide a code, follow
  * the tab that opens, and read the code out of the text with the same
  * grammar the nichedb feeds use ("code SAVE20", "coupon code: 4ZLBV9H8").
