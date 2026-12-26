@@ -12,18 +12,11 @@
  * handshake, `tools/list` and `tools/call`. Streamable-HTTP servers may answer
  * as text/event-stream and may hand out an `mcp-session-id` header; both are
  * handled so the same client speaks to Obscura 0.2.2 and to whatever the
- * hosted relay runs. The shape of `callTool`'s answer matches the Anthropic
- * SDK's `MCPClientLike`, so `mcpTools()` can hand these tools to a tool runner
- * without an adapter in between.
+ * hosted relay runs.
  *
  * The server keeps one page per session, so callers that share a client must
  * not interleave two browsing tasks; see `withBrowserLock` in reveal-code.ts.
  */
-
-import type {
-  MCPCallToolResultLike,
-  MCPToolResultContentLike,
-} from '@anthropic-ai/sdk/helpers/beta/mcp';
 
 export interface McpToolDef {
   name: string;
@@ -36,13 +29,16 @@ export interface McpToolDef {
   };
 }
 
-/*
- * The result shapes are the SDK's own, so `mcpTools()` accepts this client
- * as-is: the SDK matches structurally and a locally declared twin would have
- * to be kept identical by hand.
- */
-export type McpContent = MCPToolResultContentLike;
-export type McpCallResult = MCPCallToolResultLike;
+export interface McpContent {
+  type: string;
+  text?: string;
+  [k: string]: unknown;
+}
+export interface McpCallResult {
+  content: McpContent[];
+  isError?: boolean;
+  [k: string]: unknown;
+}
 
 interface JsonRpcResponse {
   jsonrpc: '2.0';
@@ -151,7 +147,7 @@ export class ObscuraMcpClient {
     return Array.isArray(result?.tools) ? result.tools : [];
   }
 
-  /** The signature the Anthropic SDK's `MCPClientLike` expects. */
+  /** Run one tool. */
   async callTool(params: {
     name: string;
     arguments?: Record<string, unknown>;

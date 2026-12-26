@@ -190,7 +190,7 @@ test('a run reads the first flyers of the queue, the next run carries on', async
 test('the reveal sweep leaves weekly-ad rows alone', async () => {
   const [{ n }] = await db.sql`SELECT COUNT(*) AS n FROM coupons WHERE source = 'flipp' AND code IS NULL`;
   assert.ok(Number(n) > 0);
-  const d = { mcp: { callTool: async () => { throw new Error('the browser must not be opened for a circular'); } }, anthropic: null };
+  const d = { mcp: { callTool: async () => { throw new Error('the browser must not be opened for a circular'); } } };
   const r = await sweepReveals(db, d, { limit: 3 });
   assert.equal(r.checked.length, 0);
   assert.equal(r.remaining, 0);
